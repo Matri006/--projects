@@ -1,0 +1,16 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="RectangleTrainer.Desktop.Views.HelpWindow"
+        Title="Как заниматься" Width="560" Height="620" CanResize="False"
+        WindowStartupLocation="CenterOwner">
+  <ScrollViewer>
+    <StackPanel Margin="28" Spacing="18">
+      <TextBlock Text="Построй. Посчитай. Проверь." FontSize="23" FontWeight="SemiBold" />
+      <TextBlock TextWrapping="Wrap" LineHeight="23"
+                 Text="1. Выбери площадь или периметр. Вверху показано значение, которое нужно получить.&#10;&#10;2. В режиме «За точки» двигай четыре вершины независимо и следи за прямыми углами. В режиме «За стороны» меняй ширину и высоту, перемещая маркеры сторон.&#10;&#10;3. В обучении ответ виден сразу. В проверке знаний значения скрыты до нажатия «Проверить».&#10;&#10;Одна клетка — 1 единица. Площадь измеряется в ед², периметр — в ед. Любой подходящий прямоугольник, включая квадрат, считается верным." />
+      <TextBlock Text="Клавиатура: Tab — перейти на сетку; 1–4 — выбрать маркер; стрелки — передвинуть его на клетку."
+                 TextWrapping="Wrap" FontSize="13" Foreground="#65728B" />
+      <Button Name="CloseButton" Content="Понятно" HorizontalAlignment="Right" Padding="22,10" Click="Close_Click" />
+    </StackPanel>
+  </ScrollViewer>
+</Window>

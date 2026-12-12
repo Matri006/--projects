@@ -1,0 +1,10 @@
+**/bin/
+**/obj/
+.DS_Store
+.idea/
+.vs/
+artifacts/
+*.user
+*.app/
+*.zip
+**/__pycache__/
