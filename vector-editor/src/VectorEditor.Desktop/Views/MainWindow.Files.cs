@@ -4,11 +4,17 @@ using Avalonia.Platform.Storage;
 using VectorEditor.Core.Editing;
 using VectorEditor.Core.Files;
 using VectorEditor.Core.Geometry;
+using VectorEditor.Desktop.Files;
 
 namespace VectorEditor.Desktop.Views;
 
 public partial class MainWindow
 {
+    private static readonly FilePickerFileType DrawingType = new("Проекты и изображения (.vector, .svg)")
+    {
+        Patterns = ["*.vector", "*.svg"],
+    };
+
     private static readonly FilePickerFileType ProjectType = new("Проект редактора (.vector)")
     {
         Patterns = ["*.vector"],
@@ -65,8 +71,8 @@ public partial class MainWindow
 
         var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
-            Title = "Открыть проект",
-            FileTypeFilter = [ProjectType],
+            Title = "Открыть рисунок",
+            FileTypeFilter = [DrawingType, ProjectType, SvgType],
         });
         if (files.FirstOrDefault() is not { } file)
             return;
@@ -75,8 +81,11 @@ public partial class MainWindow
         {
             string path = LocalPath(file);
             await using Stream stream = await file.OpenReadAsync();
-            VectorDocument document = await ProjectFile.ReadAsync(stream);
-            Load(document, path);
+            bool isSvg = Path.GetExtension(path).Equals(".svg", StringComparison.OrdinalIgnoreCase);
+            VectorDocument document = isSvg ? await SvgImporter.ReadAsync(stream) : await ProjectFile.ReadAsync(stream);
+            if (!isSvg)
+                SvgImporter.ValidatePaths(document);
+            Load(document, path, isSvg);
         }
     }
 
@@ -109,7 +118,7 @@ public partial class MainWindow
         {
             Title = title,
             DefaultExtension = extension,
-            SuggestedFileName = _projectPath is null ? "Рисунок" : Path.GetFileNameWithoutExtension(_projectPath),
+            SuggestedFileName = _projectPath is null ? _importedName ?? "Рисунок" : Path.GetFileNameWithoutExtension(_projectPath),
             FileTypeChoices = [type],
             ShowOverwritePrompt = true,
         });
@@ -139,11 +148,15 @@ public partial class MainWindow
         }
     }
 
-    private void Load(VectorDocument document, string? path)
+    private void Load(VectorDocument document, string? path, bool isSvg = false)
     {
-        _projectPath = path;
+        _projectPath = isSvg ? null : path;
+        _importedName = isSvg ? Path.GetFileNameWithoutExtension(path) : null;
         _tool = document.Shapes.Count == 0 ? ShapeKind.Rectangle : null;
-        Apply(() => _session.Load(document), path is null ? "Новый документ" : $"Проект открыт · {Path.GetFileName(path)}");
+        Board.ResetView();
+        string status = isSvg ? $"SVG открыт · {Path.GetFileName(path)}"
+            : path is null ? "Новый документ" : $"Проект открыт · {Path.GetFileName(path)}";
+        Apply(() => _session.Load(document), status);
     }
 
     private async Task<bool> ConfirmDocumentChangeAsync()

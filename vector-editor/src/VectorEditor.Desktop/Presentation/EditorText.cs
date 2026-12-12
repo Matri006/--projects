@@ -36,6 +36,8 @@ internal static class EditorText
     public static string ShapeName(ShapeKind kind) => kind switch
     {
         ShapeKind.Line => "Линия",
+        ShapeKind.Curve => "Кривая",
+        ShapeKind.SvgPath => "Контур SVG",
         ShapeKind.Rectangle => "Прямоугольник",
         ShapeKind.Ellipse => "Эллипс",
         ShapeKind.Triangle => "Треугольник",

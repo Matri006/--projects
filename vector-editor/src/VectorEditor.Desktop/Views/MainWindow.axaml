@@ -56,6 +56,14 @@
                   <TextBlock Grid.Column="2" Text="L" FontSize="11" Opacity="0.7" VerticalAlignment="Center" />
                 </Grid>
               </Button>
+              <Button Name="CurveButton" Classes="tool" AutomationProperties.Name="Кривая" Click="Curve_Click">
+                <Grid ColumnDefinitions="18,*,12" ColumnSpacing="4">
+                  <Path Width="16" Height="12" Stretch="Uniform" VerticalAlignment="Center"
+                        Data="M 1,10 Q 8,0 16,10" Stroke="#292929" StrokeThickness="1.5" />
+                  <TextBlock Grid.Column="1" Text="Кривая" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="2" Text="C" FontSize="11" Opacity="0.7" VerticalAlignment="Center" />
+                </Grid>
+              </Button>
               <Button Name="RectangleButton" Classes="tool" AutomationProperties.Name="Прямоугольник" Click="Rectangle_Click">
                 <Grid ColumnDefinitions="18,*,12" ColumnSpacing="4">
                   <TextBlock Text="□" FontSize="17" VerticalAlignment="Center" />
@@ -113,9 +121,18 @@
           <controls:VectorCanvas Grid.Row="1" Name="Board" Focusable="True" ClipToBounds="True"
                                  AutomationProperties.Name="Холст" />
           <Border Grid.Row="2" Padding="14,10" BorderBrush="#E2E2E2" BorderThickness="0,1,0,0">
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-              <TextBlock Name="CanvasHint" Classes="caption" TextTrimming="CharacterEllipsis" />
-              <TextBlock Grid.Column="1" Text="960 × 640 px" Classes="caption" />
+            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+              <TextBlock Name="CanvasHint" Classes="caption" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="3"
+                          ToolTip.Tip="Колесо — масштаб. Пробел и перетаскивание или средняя кнопка — перемещение холста.">
+                <Button Name="ZoomOutButton" Content="−" Classes="secondary" Click="ZoomOut_Click"
+                        AutomationProperties.Name="Уменьшить масштаб" />
+                <Button Name="ZoomResetButton" MinWidth="58" Classes="secondary" Click="ZoomReset_Click"
+                        AutomationProperties.Name="Уместить рисунок" ToolTip.Tip="Уместить рисунок (100%)" />
+                <Button Name="ZoomInButton" Content="+" Classes="secondary" Click="ZoomIn_Click"
+                        AutomationProperties.Name="Увеличить масштаб" />
+              </StackPanel>
+              <TextBlock Grid.Column="2" Text="960 × 640 px" Classes="caption" VerticalAlignment="Center" />
             </Grid>
           </Border>
         </Grid>

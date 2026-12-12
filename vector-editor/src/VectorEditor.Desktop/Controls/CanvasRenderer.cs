@@ -14,11 +14,11 @@ internal static class CanvasRenderer
     private static readonly IBrush Accent = Brush.Parse("#333333");
     private static readonly IPen Selection = new Pen(Accent, 1, DashStyle.Dash);
     private static readonly IPen HandleEdge = new Pen(Accent, 1.5);
+    private static readonly IPen CurveGuide = new Pen(Accent, 1, DashStyle.Dot);
 
-    public static void Render(DrawingContext context, Size size, VectorDocument document, int selected,
+    public static void Render(DrawingContext context, Size size, CanvasLayout layout, VectorDocument document, int selected,
         VectorShape? preview, bool replaceSelected, bool showGrid, bool showSelection)
     {
-        CanvasLayout layout = CanvasLayout.Create(size);
         Rect page = layout.Page;
         context.DrawRectangle(Workspace, null, new Rect(size));
         context.DrawRectangle(Brushes.White, PageEdge, page);
@@ -61,16 +61,35 @@ internal static class CanvasRenderer
 
     private static void RenderShape(DrawingContext context, CanvasLayout layout, VectorShape shape)
     {
-        var stroke = new Pen(Brush.Parse(shape.Style.Stroke), shape.Style.StrokeWidth * layout.Scale,
-            lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
-        IBrush? fill = shape.Style.Fill is string color ? Brush.Parse(color) : null;
+        if (shape.Kind == ShapeKind.SvgPath)
+        {
+            using (context.PushTransform(Matrix.CreateScale(layout.Scale, layout.Scale)
+                * Matrix.CreateTranslation(layout.Page.X, layout.Page.Y)))
+            {
+                context.DrawGeometry(Fill(shape.Style), Stroke(shape.Style, 1), SvgPathGeometry.Get(shape));
+            }
+            return;
+        }
+
+        IPen? stroke = Stroke(shape.Style, layout.Scale);
+        IBrush? fill = Fill(shape.Style);
         ShapeBounds bounds = shape.Bounds;
         Rect rect = layout.ToScreenRect(bounds);
 
         switch (shape.Kind)
         {
-            case ShapeKind.Line:
+            case ShapeKind.Line when stroke is not null:
                 context.DrawLine(stroke, layout.ToScreen(shape.Start), layout.ToScreen(shape.End));
+                break;
+            case ShapeKind.Curve when shape.CurveControl is { } control:
+                var curve = new StreamGeometry();
+                using (StreamGeometryContext path = curve.Open())
+                {
+                    path.BeginFigure(layout.ToScreen(shape.Start), false);
+                    path.QuadraticBezierTo(layout.ToScreen(control), layout.ToScreen(shape.End));
+                    path.EndFigure(false);
+                }
+                context.DrawGeometry(null, stroke, curve);
                 break;
             case ShapeKind.Rectangle:
                 context.DrawRectangle(fill, stroke, rect);
@@ -92,14 +111,28 @@ internal static class CanvasRenderer
         }
     }
 
+    private static IPen? Stroke(ShapeStyle style, double scale) => style.StrokeWidth > 0 && style.StrokeOpacity > 0
+        ? new Pen(new SolidColorBrush(Color.Parse(style.Stroke), style.StrokeOpacity), style.StrokeWidth * scale,
+            lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round)
+        : null;
+
+    private static IBrush? Fill(ShapeStyle style) => style.Fill is string color && style.FillOpacity > 0
+        ? new SolidColorBrush(Color.Parse(color), style.FillOpacity) : null;
+
     private static void RenderSelection(DrawingContext context, CanvasLayout layout, VectorShape shape)
     {
-        if (shape.Kind != ShapeKind.Line)
+        if (!shape.IsOpenLine)
             context.DrawRectangle(null, Selection, layout.ToScreenRect(shape.Bounds));
 
-        foreach (var (corner, _) in ShapeHandles.Create(shape))
+        if (shape.CurveControl is { } control)
         {
-            Point point = layout.ToScreen(corner);
+            context.DrawLine(CurveGuide, layout.ToScreen(shape.Start), layout.ToScreen(control));
+            context.DrawLine(CurveGuide, layout.ToScreen(control), layout.ToScreen(shape.End));
+        }
+
+        foreach (ShapeHandle handle in ShapeHandles.Create(shape))
+        {
+            Point point = layout.ToScreen(handle.Point);
             context.DrawRectangle(Brushes.White, HandleEdge, new Rect(point.X - 4, point.Y - 4, 8, 8), 2, 2);
         }
     }

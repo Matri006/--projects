@@ -9,6 +9,7 @@ namespace VectorEditor.Desktop.Views;
 
 public partial class MainWindow : Window
 {
+    private static readonly double[] StrokeWidths = Enumerable.Range(1, 20).Select(width => (double)width).ToArray();
     private readonly EditorSession _session = new();
     private VectorDocument? _listedDocument;
     private ShapeKind? _tool = ShapeKind.Rectangle;
@@ -16,17 +17,19 @@ public partial class MainWindow : Window
     private bool _refreshing;
     private bool _showGrid = true;
     private string? _projectPath;
+    private string? _importedName;
 
     public MainWindow()
     {
         InitializeComponent();
-        WidthBox.ItemsSource = Enumerable.Range(1, 20).ToArray();
         Board.SelectionChanged += index => Apply(() => _session.Select(index));
         Board.ShapeDrawn += shape => Apply(() => _session.AddShape(shape), "Фигура добавлена");
         Board.ShapeEdited += shape => Apply(() => _session.EditSelected(shape));
+        Board.ZoomChanged += RefreshZoom;
         Closing += Window_Closing;
 
         StatusText.Text = "Новый документ";
+        RefreshZoom();
         Refresh();
     }
 
@@ -35,7 +38,7 @@ public partial class MainWindow : Window
         _refreshing = true;
         try
         {
-            DocumentText.Text = (_projectPath is null ? "Без названия" : Path.GetFileNameWithoutExtension(_projectPath))
+            DocumentText.Text = (_projectPath is null ? _importedName ?? "Без названия" : Path.GetFileNameWithoutExtension(_projectPath))
                 + (_session.IsModified ? " *" : "");
             RefreshTools();
             RefreshStyle();
@@ -54,12 +57,23 @@ public partial class MainWindow : Window
     {
         SetActive(SelectButton, _tool is null);
         SetActive(LineButton, _tool == ShapeKind.Line);
+        SetActive(CurveButton, _tool == ShapeKind.Curve);
         SetActive(RectangleButton, _tool == ShapeKind.Rectangle);
         SetActive(EllipseButton, _tool == ShapeKind.Ellipse);
         SetActive(TriangleButton, _tool == ShapeKind.Triangle);
-        CanvasHint.Text = _tool is null
-            ? "Перетащи фигуру или потяни за маркер."
-            : "Зажми кнопку мыши и протяни по холсту.";
+        CanvasHint.Text = _tool switch
+        {
+            ShapeKind.Curve => "Протяни от начала до конца. Изгиб меняется в режиме выбора.",
+            null => "Перетащи фигуру или потяни за маркер.",
+            _ => "Зажми кнопку мыши и протяни по холсту.",
+        };
+    }
+
+    private void RefreshZoom()
+    {
+        ZoomResetButton.Content = $"{Board.Zoom * 100:0}%";
+        ZoomInButton.IsEnabled = Board.CanZoomIn;
+        ZoomOutButton.IsEnabled = Board.CanZoomOut;
     }
 
     private void RefreshStyle()
@@ -69,10 +83,14 @@ public partial class MainWindow : Window
         bool enabled = _tool is not null || selected is not null;
         StyleTitle.Text = _tool is null ? "Оформление" : "Стиль фигуры";
         StrokeBox.IsEnabled = WidthBox.IsEnabled = enabled;
-        FillBox.IsEnabled = enabled && (_tool ?? selected?.Kind) != ShapeKind.Line;
+        FillBox.IsEnabled = enabled && (_tool ?? selected?.Kind) is not (ShapeKind.Line or ShapeKind.Curve);
         SetColor(StrokeBox, false, style.Stroke);
         SetColor(FillBox, true, style.Fill);
-        WidthBox.SelectedItem = style.StrokeWidth;
+        if (WidthBox.SelectedItem is not double width || width != style.StrokeWidth)
+        {
+            WidthBox.ItemsSource = StrokeWidths.Contains(style.StrokeWidth) ? StrokeWidths : [.. StrokeWidths, style.StrokeWidth];
+            WidthBox.SelectedItem = style.StrokeWidth;
+        }
     }
 
     private void RefreshLayers()
@@ -142,14 +160,23 @@ public partial class MainWindow : Window
     private void Style_Changed(object? sender, SelectionChangedEventArgs e)
     {
         if (_refreshing || StrokeBox.SelectedItem is not PaletteColor { Hex: string stroke }
-            || FillBox.SelectedItem is not PaletteColor fill || WidthBox.SelectedItem is not int width)
+            || FillBox.SelectedItem is not PaletteColor fill || WidthBox.SelectedItem is not double width)
             return;
 
-        var style = new ShapeStyle(stroke, fill.Hex, width);
         if (_tool is not null)
-            Apply(() => _drawingStyle = style);
+            Apply(() => _drawingStyle = new(stroke, fill.Hex, width));
         else if (_session.SelectedShape is { } selected)
+        {
+            ShapeStyle style = selected.Style with
+            {
+                Stroke = stroke,
+                Fill = fill.Hex,
+                StrokeWidth = width,
+                StrokeOpacity = sender == StrokeBox ? 1 : selected.Style.StrokeOpacity,
+                FillOpacity = sender == FillBox ? 1 : selected.Style.FillOpacity,
+            };
             Apply(() => _session.EditSelected(selected with { Style = style }));
+        }
     }
 
     private void Layer_Changed(object? sender, SelectionChangedEventArgs e)
@@ -171,6 +198,7 @@ public partial class MainWindow : Window
 
     private void Select_Click(object? sender, RoutedEventArgs e) => SetTool(null);
     private void Line_Click(object? sender, RoutedEventArgs e) => SetTool(ShapeKind.Line);
+    private void Curve_Click(object? sender, RoutedEventArgs e) => SetTool(ShapeKind.Curve);
     private void Rectangle_Click(object? sender, RoutedEventArgs e) => SetTool(ShapeKind.Rectangle);
     private void Ellipse_Click(object? sender, RoutedEventArgs e) => SetTool(ShapeKind.Ellipse);
     private void Triangle_Click(object? sender, RoutedEventArgs e) => SetTool(ShapeKind.Triangle);
@@ -180,12 +208,35 @@ public partial class MainWindow : Window
     private void Raise_Click(object? sender, RoutedEventArgs e) => Apply(() => _session.ChangeOrder(1));
     private void Lower_Click(object? sender, RoutedEventArgs e) => Apply(() => _session.ChangeOrder(-1));
     private void Grid_Click(object? sender, RoutedEventArgs e) => Apply(() => _showGrid = GridButton.IsChecked == true);
+    private void ZoomIn_Click(object? sender, RoutedEventArgs e) => ChangeView(Board.ZoomIn);
+    private void ZoomOut_Click(object? sender, RoutedEventArgs e) => ChangeView(Board.ZoomOut);
+    private void ZoomReset_Click(object? sender, RoutedEventArgs e) => ChangeView(Board.ResetView);
+
+    private void ChangeView(Action change)
+    {
+        change();
+        Board.Focus();
+    }
 
     protected override async void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
         if (e.Handled || _fileOperation || StrokeBox.IsDropDownOpen || FillBox.IsDropDownOpen || WidthBox.IsDropDownOpen)
             return;
+
+        Action? zoomAction = e.Key switch
+        {
+            Key.Add or Key.OemPlus => Board.ZoomIn,
+            Key.Subtract or Key.OemMinus => Board.ZoomOut,
+            Key.D0 or Key.NumPad0 => Board.ResetView,
+            _ => null,
+        };
+        if (zoomAction is not null && (e.KeyModifiers & KeyModifiers.Alt) == 0)
+        {
+            e.Handled = true;
+            zoomAction();
+            return;
+        }
 
         bool shortcut = (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0;
         if (shortcut)
@@ -201,6 +252,7 @@ public partial class MainWindow : Window
     {
         Key.V => () => SetTool(null),
         Key.L => () => SetTool(ShapeKind.Line),
+        Key.C => () => SetTool(ShapeKind.Curve),
         Key.R => () => SetTool(ShapeKind.Rectangle),
         Key.E => () => SetTool(ShapeKind.Ellipse),
         Key.T => () => SetTool(ShapeKind.Triangle),

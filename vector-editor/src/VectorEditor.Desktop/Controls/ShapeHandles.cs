@@ -5,23 +5,25 @@ namespace VectorEditor.Desktop.Controls;
 
 internal static class ShapeHandles
 {
-    public static IEnumerable<(VectorPoint Point, VectorPoint Anchor)> Create(VectorShape shape)
+    public static IEnumerable<ShapeHandle> Create(VectorShape shape)
     {
-        if (shape.Kind == ShapeKind.Line)
+        if (shape.IsOpenLine)
         {
-            yield return (shape.Start, shape.End);
-            yield return (shape.End, shape.Start);
+            yield return new(shape.Start, HandleKind.Start);
+            yield return new(shape.End, HandleKind.End);
+            if (shape.CurveControl is { } control)
+                yield return new(control, HandleKind.Control);
             yield break;
         }
 
         ShapeBounds bounds = shape.Bounds;
-        yield return (bounds.TopLeft, bounds.BottomRight);
-        yield return (bounds.TopRight, bounds.BottomLeft);
-        yield return (bounds.BottomRight, bounds.TopLeft);
-        yield return (bounds.BottomLeft, bounds.TopRight);
+        yield return new(bounds.TopLeft, HandleKind.Resize, bounds.BottomRight);
+        yield return new(bounds.TopRight, HandleKind.Resize, bounds.BottomLeft);
+        yield return new(bounds.BottomRight, HandleKind.Resize, bounds.TopLeft);
+        yield return new(bounds.BottomLeft, HandleKind.Resize, bounds.TopRight);
     }
 
-    public static (VectorPoint Point, VectorPoint Anchor)? HitTest(VectorShape shape, CanvasLayout layout, Point position)
+    public static ShapeHandle? HitTest(VectorShape shape, CanvasLayout layout, Point position)
     {
         foreach (var handle in Create(shape))
         {
@@ -32,4 +34,14 @@ internal static class ShapeHandles
 
         return null;
     }
+}
+
+internal readonly record struct ShapeHandle(VectorPoint Point, HandleKind Kind, VectorPoint Anchor = default);
+
+internal enum HandleKind
+{
+    Resize,
+    Start,
+    End,
+    Control,
 }

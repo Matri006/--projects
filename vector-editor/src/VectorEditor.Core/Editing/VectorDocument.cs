@@ -31,6 +31,7 @@ public sealed class VectorDocument
         {
             Start = ClampPoint(shape.Start.Offset(clamped)),
             End = ClampPoint(shape.End.Offset(clamped)),
+            CurveControl = shape.CurveControl is { } control ? ClampPoint(control.Offset(clamped)) : null,
         };
     }
 
@@ -39,7 +40,11 @@ public sealed class VectorDocument
 
     private static bool IsValidShape(VectorShape? shape) =>
         shape is not null && Enum.IsDefined(shape.Kind) && shape.Style is { IsValid: true }
-        && IsOnPage(shape.Start) && IsOnPage(shape.End) && shape.HasSize;
+        && IsOnPage(shape.Start) && IsOnPage(shape.End) && shape.HasSize
+        && (shape.Kind == ShapeKind.Curve
+            ? shape.CurveControl is { } control && IsOnPage(control)
+            : shape.CurveControl is null)
+        && (shape.Kind == ShapeKind.SvgPath ? shape.Path is { IsValid: true } : shape.Path is null);
 
     private static bool IsOnPage(VectorPoint point) =>
         point.X is >= 0 and <= Width && point.Y is >= 0 and <= Height;

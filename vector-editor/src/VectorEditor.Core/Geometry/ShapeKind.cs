@@ -6,4 +6,6 @@ public enum ShapeKind
     Rectangle,
     Ellipse,
     Triangle,
+    Curve,
+    SvgPath,
 }

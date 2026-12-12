@@ -4,11 +4,38 @@ public sealed record VectorShape(ShapeKind Kind, VectorPoint Start, VectorPoint 
 {
     private const double MinimumSize = 2;
 
-    public ShapeBounds Bounds => ShapeBounds.FromPoints(Start, End);
+    public VectorPoint? CurveControl { get; init; }
+    public SvgPathData? Path { get; init; }
 
-    public bool HasSize => Kind == ShapeKind.Line
-        ? Start.DistanceTo(End) >= MinimumSize - 1e-9
-        : Bounds.Width >= MinimumSize - 1e-9 && Bounds.Height >= MinimumSize - 1e-9;
+    public bool IsOpenLine => Kind is ShapeKind.Line or ShapeKind.Curve;
+
+    public ShapeBounds Bounds
+    {
+        get
+        {
+            ShapeBounds bounds = ShapeBounds.FromPoints(Start, End);
+            return Kind == ShapeKind.Curve && CurveControl is { } control
+                ? new(Math.Min(bounds.Left, control.X), Math.Min(bounds.Top, control.Y),
+                    Math.Max(bounds.Right, control.X), Math.Max(bounds.Bottom, control.Y))
+                : bounds;
+        }
+    }
+
+    public bool HasSize => Kind switch
+    {
+        ShapeKind.Line => Start.DistanceTo(End) >= MinimumSize - 1e-9,
+        ShapeKind.Curve => CurveControl is { } control
+            && Math.Max(Start.DistanceTo(End), Start.DistanceTo(control)) >= MinimumSize - 1e-9,
+        _ => Bounds.Width >= MinimumSize - 1e-9 && Bounds.Height >= MinimumSize - 1e-9,
+    };
+
+    public VectorPoint CurvePointAt(double position)
+    {
+        VectorPoint control = CurveControl ?? Start;
+        double remaining = 1 - position;
+        return new(remaining * remaining * Start.X + 2 * remaining * position * control.X + position * position * End.X,
+            remaining * remaining * Start.Y + 2 * remaining * position * control.Y + position * position * End.Y);
+    }
 
     public bool HitTest(VectorPoint point, double tolerance)
     {
@@ -21,11 +48,27 @@ public sealed record VectorShape(ShapeKind Kind, VectorPoint Start, VectorPoint 
         return Kind switch
         {
             ShapeKind.Line => point.DistanceToSegment(Start, End) <= tolerance,
+            ShapeKind.Curve => HitCurve(point, tolerance),
             ShapeKind.Rectangle => hasFill || HitRectangle(point, bounds, tolerance),
             ShapeKind.Ellipse => HitEllipse(point, bounds, tolerance, hasFill),
             ShapeKind.Triangle => HitTriangle(point, bounds, tolerance, hasFill),
             _ => false,
         };
+    }
+
+    private bool HitCurve(VectorPoint point, double tolerance)
+    {
+        int steps = (int)Math.Clamp(Math.Ceiling(Math.Sqrt((Bounds.Width + Bounds.Height) / tolerance) * 2), 8, 128);
+        VectorPoint previous = Start;
+        for (int index = 1; index <= steps; index++)
+        {
+            VectorPoint next = CurvePointAt((double)index / steps);
+            if (point.DistanceToSegment(previous, next) <= tolerance)
+                return true;
+            previous = next;
+        }
+
+        return false;
     }
 
     private static bool HitRectangle(VectorPoint point, ShapeBounds bounds, double tolerance) =>

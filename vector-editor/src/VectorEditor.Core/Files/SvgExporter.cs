@@ -28,6 +28,9 @@ public static class SvgExporter
             ShapeKind.Line => new XElement(Svg + "line",
                 Attribute("x1", shape.Start.X), Attribute("y1", shape.Start.Y),
                 Attribute("x2", shape.End.X), Attribute("y2", shape.End.Y)),
+            ShapeKind.Curve when shape.CurveControl is { } control => new XElement(Svg + "path",
+                new XAttribute("d", $"M {PointText(shape.Start)} Q {PointText(control)} {PointText(shape.End)}")),
+            ShapeKind.SvgPath when shape.Path is { } path => WritePath(path, bounds),
             ShapeKind.Rectangle => new XElement(Svg + "rect",
                 Attribute("x", bounds.Left), Attribute("y", bounds.Top),
                 Attribute("width", bounds.Width), Attribute("height", bounds.Height)),
@@ -39,12 +42,24 @@ public static class SvgExporter
             _ => throw new ArgumentOutOfRangeException(nameof(shape)),
         };
 
-        element.Add(new XAttribute("fill", shape.Kind == ShapeKind.Line ? "none" : shape.Style.Fill ?? "none"),
-            new XAttribute("stroke", shape.Style.Stroke),
+        element.Add(new XAttribute("fill", shape.IsOpenLine ? "none" : shape.Style.Fill ?? "none"),
+            new XAttribute("stroke", shape.Style.StrokeWidth == 0 ? "none" : shape.Style.Stroke),
             Attribute("stroke-width", shape.Style.StrokeWidth),
+            Attribute("stroke-opacity", shape.Style.StrokeOpacity),
+            Attribute("fill-opacity", shape.Style.FillOpacity),
             new XAttribute("stroke-linecap", "round"),
             new XAttribute("stroke-linejoin", "round"));
         return element;
+    }
+
+    private static XElement WritePath(SvgPathData path, ShapeBounds bounds)
+    {
+        PathTransform matrix = path.TransformTo(bounds);
+        string transform = FormattableString.Invariant(
+            $"matrix({matrix.A} {matrix.B} {matrix.C} {matrix.D} {matrix.X} {matrix.Y})");
+        return new XElement(Svg + "path", new XAttribute("d", path.Commands),
+            new XAttribute("vector-effect", "non-scaling-stroke"),
+            new XAttribute("transform", transform), new XAttribute("fill-rule", path.EvenOdd ? "evenodd" : "nonzero"));
     }
 
     private static string PointText(VectorPoint point) => FormattableString.Invariant($"{point.X},{point.Y}");
